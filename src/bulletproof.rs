@@ -16,7 +16,7 @@ pub const LOG_RANGE_LIMIT: usize = 32;
 pub static POWERS_OF_TWO: Lazy<Vec<Scalar>> = Lazy::new(|| {
     let mut result = Vec::new();
     for i in 0..LOG_RANGE_LIMIT {
-        let pow = (1 << i) as u64;
+        let pow = 1u64 << i;
         result.push(Scalar::from(pow));
     }
     result
@@ -722,5 +722,27 @@ mod tests {
         }
         let range_proof = BulletProof::new(&mut cli_tscr, &attributes);
         assert!(!range_proof.verify(&mut mint_tscr, &attribute_commitments))
+    }
+
+    /// The top bit has weight `2^31`: amounts that need it are in range,
+    /// and amounts above `2^32` are not, whatever their low bits.
+    #[test]
+    fn test_range_proof_top_bit() {
+        for (amount, in_range) in [
+            ((1u64 << 31) - 1, true),
+            (1 << 31, true),
+            ((1 << 32) - 1, true),
+            (u64::MAX - (1 << 31) + 1, false),
+            (u64::MAX, false),
+        ] {
+            let attributes = vec![AmountAttribute::new(amount, None)];
+            let commitments: Vec<_> = attributes.iter().map(|a| a.commitment()).collect();
+            let range_proof = BulletProof::new(&mut CashuTranscript::new(), &attributes);
+            assert_eq!(
+                range_proof.verify(&mut CashuTranscript::new(), &commitments),
+                in_range,
+                "amount {amount}"
+            );
+        }
     }
 }
